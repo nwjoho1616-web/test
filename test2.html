@@ -3,127 +3,249 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>勤怠打刻</title>
+  <title>QR勤怠打刻</title>
+  <script src="https://unpkg.com" type="text/javascript"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      height: 100%;
-      width: 100%;
-      overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      height: 100%; width: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-
-    .container {
-      display: flex;
-      flex-direction: column;
-      height: 100dvh; /* スマホのアドレスバーを考慮した画面全体の高さ */
-      width: 100%;
-    }
-
-    /* 上下ボタンの共通スタイル */
+    .container { display: flex; flex-direction: column; height: 100dvh; width: 100%; }
     .btn {
-      flex: 1;
-      width: 100%;
-      border: none;
-      color: #ffffff;
-      font-size: 3.5rem;
-      font-weight: bold;
-      letter-spacing: 0.1em;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      -webkit-tap-highlight-color: transparent;
-      transition: opacity 0.15s;
+      flex: 1; width: 100%; border: none; color: #ffffff;
+      font-size: 3.5rem; font-weight: bold; letter-spacing: 0.1em;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      -webkit-tap-highlight-color: transparent; transition: opacity 0.15s;
     }
-
-    .btn:active {
-      opacity: 0.8;
-    }
-
-    /* 上1/3: 出勤ボタン */
-    .btn-in {
-      background-color: #d32f2f; /* 赤地 */
-    }
-
-    /* 中央1/3: 時計エリア */
+    .btn:active { opacity: 0.8; }
+    .btn-in { background-color: #d32f2f; }
+    .btn-out { background-color: #1976d2; }
     .clock-area {
-      flex: 1;
-      width: 100%;
-      background-color: #000000; /* 黒地 */
-      color: #ffeb3b;            /* 黄色文字 */
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      user-select: none;
+      flex: 1; width: 100%; background-color: #000000; color: #ffeb3b;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      cursor: pointer; transition: background-color 0.2s;
     }
-
-    .date-text {
-      font-size: 2.2rem;
-      font-weight: bold;
-      margin-bottom: 0.3rem;
-      font-variant-numeric: tabular-nums;
+    .clock-area.pressing { background-color: #222222; }
+    .date-text { font-size: 2.2rem; font-weight: bold; margin-bottom: 0.3rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+    .time-text { font-size: 3.4rem; font-weight: bold; font-variant-numeric: tabular-nums; pointer-events: none; }
+    .modal-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100dvh;
+      background-color: rgba(0, 0, 0, 0.94); z-index: 100;
+      flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; color: #ffffff;
     }
-
-    .time-text {
-      font-size: 3.4rem;
-      font-weight: bold;
-      font-variant-numeric: tabular-nums;
+    .modal-overlay.active { display: flex; }
+    .modal-title { font-size: 1.4rem; font-weight: bold; margin-bottom: 16px; text-align: center; line-height: 1.5; }
+    #reader { width: 100%; max-width: 400px; border-radius: 12px; overflow: hidden; background: #000; }
+    .btn-close {
+      margin-top: 24px; padding: 14px 40px; font-size: 1.2rem; font-weight: bold;
+      color: #333; background-color: #ffffff; border: none; border-radius: 8px; cursor: pointer;
     }
-
-    /* 下1/3: 退勤ボタン */
-    .btn-out {
-      background-color: #1976d2; /* 青地 */
+    .history-box {
+      width: 100%; max-width: 450px; background-color: #1e1e1e;
+      border-radius: 12px; padding: 16px; max-height: 65dvh; overflow-y: auto;
     }
+    .employee-info { font-size: 1.2rem; font-weight: bold; color: #ffeb3b; border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 12px; }
+    .history-table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+    .history-table th, .history-table td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #333; }
+    .history-table th { color: #aaa; font-size: 0.9rem; }
+    .badge-in { display: inline-block; background-color: #d32f2f; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem; font-weight: bold; }
+    .badge-out { display: inline-block; background-color: #1976d2; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem; font-weight: bold; }
   </style>
 </head>
+
+
+
+
+
+
+
+
+
+
+
+
 <body>
-
   <div class="container">
-    <button type="button" class="btn btn-in" onclick="recordTime('出勤')">出勤</button>
-
-    <div class="clock-area">
+    <button type="button" class="btn btn-in" onclick="startScan('出勤')">出勤</button>
+    <div id="clockArea" class="clock-area">
       <div id="date" class="date-text">----.-.-</div>
       <div id="time" class="time-text">-.--.--</div>
     </div>
+    <button type="button" class="btn btn-out" onclick="startScan('退勤')">退勤</button>
+  </div>
 
-    <button type="button" class="btn btn-out" onclick="recordTime('退勤')">退勤</button>
+  <div id="scannerModal" class="modal-overlay">
+    <div id="scannerTitle" class="modal-title">QRコードを読み取ってください</div>
+    <div id="reader"></div>
+    <button type="button" class="btn-close" onclick="stopScan()">キャンセル</button>
+  </div>
+
+  <div id="historyModal" class="modal-overlay">
+    <div class="modal-title">過去の出退勤データ</div>
+    <div class="history-box">
+      <div id="historyEmployee" class="employee-info">社員情報</div>
+      <table class="history-table">
+        <thead>
+          <tr><th>日付</th><th>時間</th><th>区分</th></tr>
+        </thead>
+        <tbody id="historyTableBody"></tbody>
+      </table>
+    </div>
+    <button type="button" class="btn-close" onclick="closeHistory()">閉じる</button>
   </div>
 
   <script>
-    function updateClock() {
-      const now = new Date();
-      
-      // 日付: yyyy.m.d (ゼロ埋めなし)
-      const year = now.getFullYear();
-      const month = now.getMonth() + 1;
-      const day = now.getDate();
-      document.getElementById('date').textContent = `${year}.${month}.${day}`;
+    let html5QrCode = null;
+    let currentMode = '';
+    let isScanning = false;
 
-      // 時間: h.mm.ss (時はゼロ埋めなし、分・秒は2桁ゼロ埋め)
-      const hours = now.getHours();
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const seconds = String(now.getSeconds()).padStart(2, '0');
-      document.getElementById('time').textContent = `${hours}:${minutes}:${seconds}`;
+    function getFormattedDateTime(dateObj) {
+      const year = dateObj.getFullYear();
+      const month = dateObj.getMonth() + 1;
+      const day = dateObj.getDate();
+      const hours = dateObj.getHours();
+      const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+      const seconds = String(dateObj.getSeconds()).padStart(2, '0');
+      return {
+        dateStr: `${year}.${month}.${day}`,
+        timeStr: `${hours}.${minutes}.${seconds}`
+      };
     }
 
-    // 初回実行と1秒ごとの更新
+    function updateClock() {
+      const { dateStr, timeStr } = getFormattedDateTime(new Date());
+      document.getElementById('date').textContent = dateStr;
+      document.getElementById('time').textContent = timeStr;
+    }
     updateClock();
     setInterval(updateClock, 1000);
 
-    // ボタンを押したときの仮動作（アラート表示）
-    function recordTime(type) {
-      const dateStr = document.getElementById('date').textContent;
-      const timeStr = document.getElementById('time').textContent;
-      alert(`${type}を記録しました\n${dateStr} ${timeStr}`);
+    const clockArea = document.getElementById('clockArea');
+    let pressTimer = null;
+    function startPress() {
+      if (isScanning) return;
+      clockArea.classList.add('pressing');
+      pressTimer = setTimeout(() => {
+        clockArea.classList.remove('pressing');
+        startScan('履歴確認');
+      }, 800);
+    }
+    function cancelPress() {
+      clockArea.classList.remove('pressing');
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    }
+    clockArea.addEventListener('touchstart', startPress, { passive: true });
+    clockArea.addEventListener('touchend', cancelPress);
+    clockArea.addEventListener('touchmove', cancelPress);
+    clockArea.addEventListener('mousedown', startPress);
+    clockArea.addEventListener('mouseup', cancelPress);
+    clockArea.addEventListener('mouseleave', cancelPress);
+
+
+
+
+
+
+
+
+
+
+        function parseEmployeeQR(qrText) {
+      const trimmed = qrText.trim();
+      const parts = trimmed.split(/[,、\s\t\n]+/);
+      if (parts.length >= 2) {
+        return { empId: parts[0], empName: parts.slice(1).join(' ') };
+      }
+      return { empId: trimmed, empName: '' };
+    }
+
+    function startScan(mode) {
+      if (isScanning) return;
+      currentMode = mode;
+      const modal = document.getElementById('scannerModal');
+      const title = document.getElementById('scannerTitle');
+
+      title.innerHTML = (mode === '履歴確認')
+        ? '勤怠を確認します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>'
+        : `【${mode}】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>`;
+
+      modal.classList.add('active');
+      html5QrCode = new Html5Qrcode("reader");
+      isScanning = true;
+
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 250 } },
+        (decodedText) => {
+          const { dateStr, timeStr } = getFormattedDateTime(new Date());
+          const employee = parseEmployeeQR(decodedText);
+
+          stopScan().then(() => {
+            if (currentMode === '履歴確認') {
+              showAttendanceHistory(employee);
+            } else {
+              saveAttendanceToSheet({
+                type: currentMode, date: dateStr, time: timeStr,
+                empId: employee.empId, empName: employee.empName, rawQr: decodedText
+              });
+            }
+          });
+        },
+        () => {}
+      ).catch((err) => {
+        alert("カメラの起動に失敗しました。\n" + err);
+        isScanning = false;
+        modal.classList.remove('active');
+      });
+    }
+
+    async function stopScan() {
+      const modal = document.getElementById('scannerModal');
+      if (html5QrCode && isScanning) {
+        try { await html5QrCode.stop(); html5QrCode.clear(); } catch (e) {}
+      }
+      isScanning = false;
+      modal.classList.remove('active');
+    }
+
+    function saveAttendanceToSheet(recordData) {
+      // TODO: Google Apps Script (GAS) 連携用
+      const displayName = recordData.empName ? `${recordData.empId} / ${recordData.empName}` : recordData.empId;
+      alert(`【${recordData.type}】打刻しました！\n\n社員: ${displayName}\n日付: ${recordData.date}\n時間: ${recordData.time}`);
+    }
+
+    function showAttendanceHistory(employee) {
+      document.getElementById('historyEmployee').textContent = employee.empName
+        ? `社員番号: ${employee.empId}　氏名: ${employee.empName}`
+        : `社員データ: ${employee.empId}`;
+
+      // TODO: GASからの履歴取得に置き換え（以下は仮データ）
+      const dummyHistory = [
+        { date: '2026.12.26', time: '8.55.12', type: '出勤' },
+        { date: '2026.12.25', time: '18.05.40', type: '退勤' },
+        { date: '2026.12.25', time: '8.58.03', type: '出勤' }
+      ];
+
+      const tbody = document.getElementById('historyTableBody');
+      tbody.innerHTML = '';
+      dummyHistory.forEach(row => {
+        const tr = document.createElement('tr');
+        const badgeClass = row.type === '出勤' ? 'badge-in' : 'badge-out';
+        tr.innerHTML = `<td>${row.date}</td><td>${row.time}</td><td><span class="${badgeClass}">${row.type}</span></td>`;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('historyModal').classList.add('active');
+    }
+
+    function closeHistory() {
+      document.getElementById('historyModal').classList.remove('active');
     }
   </script>
-
 </body>
 </html>
+
+  
