@@ -80,7 +80,9 @@
 
   <div id="scannerModal" class="modal-overlay">
     <div id="scannerTitle" class="modal-title">QRコードを読み取ってください</div>
-    <div id="reader"></div>
+    
+        <div id="reader"><video id="qrVideo" playsinline autoplay muted style="width:100%; display:block;"></video></div>
+
     <button type="button" class="btn-close" onclick="stopScan()">キャンセル</button>
   </div>
 
@@ -152,7 +154,6 @@
 
 
 
-
     function parseEmployeeQR(qrText) {
       const trimmed = qrText.trim();
       const parts = trimmed.split(/[,、\s\t\n]+/);
@@ -164,84 +165,109 @@
 
     let videoStream = null;
     let scanInterval = null;
+    let qrDetector = null;
 
-       function startScan(mode) {
+    // ページ読み込み時に裏側でカメラを事前起動しておく（高速化）
+    async function initCamera() {
+      if (videoStream) return;
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "environment",
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
+          audio: false
+        });
+        const video = document.getElementById('qrVideo');
+        video.srcObject = videoStream;
+        await video.play();
+
+        if ('BarcodeDetector' in window) {
+          qrDetector = new BarcodeDetector({ formats: ['qr_code'] });
+        }
+      } catch (err) {
+        console.warn("事前起動スキップ:", err);
+      }
+    }
+
+    window.addEventListener('load', initCamera);
+
+    // 出勤・退勤・長押し時の瞬時表示＆スキャン開始
+    async function startScan(mode) {
       if (isScanning) return;
       currentMode = mode;
       const modal = document.getElementById('scannerModal');
       const title = document.getElementById('scannerTitle');
-      const reader = document.getElementById('reader');
 
-      // モードに応じて背景色と案内メッセージを変更
       if (mode === '出勤') {
-        modal.style.backgroundColor = '#d32f2f'; // 出勤ボタンと同じ赤
+        modal.style.backgroundColor = '#d32f2f';
         title.innerHTML = '【出勤】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
       } else if (mode === '退勤') {
-        modal.style.backgroundColor = '#1976d2'; // 退勤ボタンと同じ青
+        modal.style.backgroundColor = '#1976d2';
         title.innerHTML = '【退勤】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
       } else {
-        modal.style.backgroundColor = 'rgba(0, 0, 0, 0.94)'; // 履歴確認は黒
+        modal.style.backgroundColor = 'rgba(0, 0, 0, 0.94)';
         title.innerHTML = '勤怠を確認します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
       }
 
-      reader.innerHTML = '<video id="qrVideo" playsinline autoplay muted style="width:100%; display:block;"></video>';
       modal.classList.add('active');
       isScanning = true;
 
-      navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false
-      }).then((stream) => {
-        videoStream = stream;
-        const video = document.getElementById('qrVideo');
-        video.srcObject = stream;
-
-        if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector({ formats: ['qr_code'] });
-          scanInterval = setInterval(async () => {
-            if (!isScanning) return;
-            try {
-              const barcodes = await detector.detect(video);
-              if (barcodes.length > 0) {
-                const decodedText = barcodes[0].rawValue;
-                const { dateStr, timeStr } = getFormattedDateTime(new Date());
-                const employee = parseEmployeeQR(decodedText);
-                stopScan();
-                if (currentMode === '履歴確認') {
-                  showAttendanceHistory(employee);
-                } else {
-                  saveAttendanceToSheet({
-                    type: currentMode, date: dateStr, time: timeStr,
-                    empId: employee.empId, empName: employee.empName, rawQr: decodedText
-                  });
-                }
-              }
-            } catch (e) {}
-          }, 300);
-        } else {
-          alert("カメラ映像は起動しましたが、このブラウザは標準QR解析に対応していません。");
+      if (!videoStream) {
+        await initCamera();
+        if (!videoStream) {
+          alert("カメラを起動できませんでした。カメラの許可設定を確認してください。");
+          stopScan();
+          return;
         }
-      }).catch((err) => {
-        alert("カメラを起動できませんでした: " + err.name + " / " + err.message);
-        stopScan();
-      });
+      }
+
+      if (!qrDetector) {
+        alert("このブラウザは標準QR解析に対応していません。");
+        return;
+      }
+
+      scanInterval = setInterval(async () => {
+        if (!isScanning) return;
+        const video = document.getElementById('qrVideo');
+        if (video.readyState < 2) return;
+
+        try {
+          const barcodes = await qrDetector.detect(video);
+          if (barcodes.length > 0) {
+            const decodedText = barcodes[0].rawValue;
+            const { dateStr, timeStr } = getFormattedDateTime(new Date());
+            const employee = parseEmployeeQR(decodedText);
+            stopScan();
+
+            if (currentMode === '履歴確認') {
+              showAttendanceHistory(employee);
+            } else {
+              saveAttendanceToSheet({
+                type: currentMode, date: dateStr, time: timeStr,
+                empId: employee.empId, empName: employee.empName, rawQr: decodedText
+              });
+            }
+          }
+        } catch (e) {}
+      }, 150);
     }
 
+    // スキャン停止（キャンセル時のみカメラを完全停止して index.html へ移動）
     function stopScan(isCancel = false) {
       if (scanInterval) { clearInterval(scanInterval); scanInterval = null; }
-      if (videoStream) {
-        videoStream.getTracks().forEach(track => track.stop());
-        videoStream = null;
-      }
       isScanning = false;
       document.getElementById('scannerModal').classList.remove('active');
 
-      // キャンセルボタンが押された場合は index.html へ移動
       if (isCancel) {
+        if (videoStream) {
+          videoStream.getTracks().forEach(track => track.stop());
+          videoStream = null;
+        }
         window.location.href = 'index.html';
       }
     }
-
 
     function saveAttendanceToSheet(recordData) {
       // TODO: Google Apps Script (GAS) 連携用
@@ -279,4 +305,3 @@
   </script>
 </body>
 </html>
-
