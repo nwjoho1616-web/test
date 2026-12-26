@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>勤怠打刻</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    .container {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh; /* スマホのアドレスバーを考慮した画面全体の高さ */
+      width: 100%;
+    }
+
+    /* 上下ボタンの共通スタイル */
+    .btn {
+      flex: 1;
+      width: 100%;
+      border: none;
+      color: #ffffff;
+      font-size: 3.5rem;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-tap-highlight-color: transparent;
+      transition: opacity 0.15s;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    /* 上1/3: 出勤ボタン */
+    .btn-in {
+      background-color: #d32f2f; /* 赤地 */
+    }
+
+    /* 中央1/3: 時計エリア */
+    .clock-area {
+      flex: 1;
+      width: 100%;
+      background-color: #000000; /* 黒地 */
+      color: #ffeb3b;            /* 黄色文字 */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .date-text {
+      font-size: 2.2rem;
+      font-weight: bold;
+      margin-bottom: 0.3rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .time-text {
+      font-size: 3.4rem;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 下1/3: 退勤ボタン */
+    .btn-out {
+      background-color: #1976d2; /* 青地 */
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <button type="button" class="btn btn-in" onclick="recordTime('出勤')">出勤</button>
+
+    <div class="clock-area">
+      <div id="date" class="date-text">----.-.-</div>
+      <div id="time" class="time-text">-.--.--</div>
+    </div>
+
+    <button type="button" class="btn btn-out" onclick="recordTime('退勤')">退勤</button>
+  </div>
+
+  <script>
+    function updateClock() {
+      const now = new Date();
+      
+      // 日付: yyyy.m.d (ゼロ埋めなし)
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const day = now.getDate();
+      document.getElementById('date').textContent = `${year}.${month}.${day}`;
+
+      // 時間: h.mm.ss (時はゼロ埋めなし、分・秒は2桁ゼロ埋め)
+      const hours = now.getHours();
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      const seconds = String(now.getSeconds()).padStart(2, '0');
+      document.getElementById('time').textContent = `${hours}.${minutes}.${seconds}`;
+    }
+
+    // 初回実行と1秒ごとの更新
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // ボタンを押したときの仮動作（アラート表示）
+    function recordTime(type) {
+      const dateStr = document.getElementById('date').textContent;
+      const timeStr = document.getElementById('time').textContent;
+      alert(`${type}を記録しました\n${dateStr} ${timeStr}`);
+    }
+  </script>
+
+</body>
+</html>
