@@ -165,16 +165,24 @@
     let videoStream = null;
     let scanInterval = null;
 
-    function startScan(mode) {
+       function startScan(mode) {
       if (isScanning) return;
       currentMode = mode;
       const modal = document.getElementById('scannerModal');
       const title = document.getElementById('scannerTitle');
       const reader = document.getElementById('reader');
 
-      title.innerHTML = (mode === '履歴確認')
-        ? '勤怠を確認します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>'
-        : `【${mode}】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>`;
+      // モードに応じて背景色と案内メッセージを変更
+      if (mode === '出勤') {
+        modal.style.backgroundColor = '#d32f2f'; // 出勤ボタンと同じ赤
+        title.innerHTML = '【出勤】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
+      } else if (mode === '退勤') {
+        modal.style.backgroundColor = '#1976d2'; // 退勤ボタンと同じ青
+        title.innerHTML = '【退勤】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
+      } else {
+        modal.style.backgroundColor = 'rgba(0, 0, 0, 0.94)'; // 履歴確認は黒
+        title.innerHTML = '勤怠を確認します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>';
+      }
 
       reader.innerHTML = '<video id="qrVideo" playsinline autoplay muted style="width:100%; display:block;"></video>';
       modal.classList.add('active');
