@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>QR勤怠打刻</title>
 
-  <script>
-    document.write('<scr' + 'ipt src="https://unpkg.com' + 'qrcode"><\/scr' + 'ipt>');
-  </script>
-
   
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -156,9 +152,7 @@
 
 
 
-
-
-        function parseEmployeeQR(qrText) {
+    function parseEmployeeQR(qrText) {
       const trimmed = qrText.trim();
       const parts = trimmed.split(/[,、\s\t\n]+/);
       if (parts.length >= 2) {
@@ -167,53 +161,71 @@
       return { empId: trimmed, empName: '' };
     }
 
+    let videoStream = null;
+    let scanInterval = null;
+
     function startScan(mode) {
       if (isScanning) return;
       currentMode = mode;
       const modal = document.getElementById('scannerModal');
       const title = document.getElementById('scannerTitle');
+      const reader = document.getElementById('reader');
 
       title.innerHTML = (mode === '履歴確認')
         ? '勤怠を確認します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>'
         : `【${mode}】打刻します<br><span style="font-size:1rem; font-weight:normal;">QRコードを読み取ってください</span>`;
 
+      reader.innerHTML = '<video id="qrVideo" playsinline autoplay muted style="width:100%; display:block;"></video>';
       modal.classList.add('active');
-      html5QrCode = new Html5Qrcode("reader");
       isScanning = true;
 
-      html5QrCode.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        (decodedText) => {
-          const { dateStr, timeStr } = getFormattedDateTime(new Date());
-          const employee = parseEmployeeQR(decodedText);
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false
+      }).then((stream) => {
+        videoStream = stream;
+        const video = document.getElementById('qrVideo');
+        video.srcObject = stream;
 
-          stopScan().then(() => {
-            if (currentMode === '履歴確認') {
-              showAttendanceHistory(employee);
-            } else {
-              saveAttendanceToSheet({
-                type: currentMode, date: dateStr, time: timeStr,
-                empId: employee.empId, empName: employee.empName, rawQr: decodedText
-              });
-            }
-          });
-        },
-        () => {}
-      ).catch((err) => {
-        alert("カメラの起動に失敗しました。\n" + err);
-        isScanning = false;
-        modal.classList.remove('active');
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['qr_code'] });
+          scanInterval = setInterval(async () => {
+            if (!isScanning) return;
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes.length > 0) {
+                const decodedText = barcodes[0].rawValue;
+                const { dateStr, timeStr } = getFormattedDateTime(new Date());
+                const employee = parseEmployeeQR(decodedText);
+                stopScan();
+                if (currentMode === '履歴確認') {
+                  showAttendanceHistory(employee);
+                } else {
+                  saveAttendanceToSheet({
+                    type: currentMode, date: dateStr, time: timeStr,
+                    empId: employee.empId, empName: employee.empName, rawQr: decodedText
+                  });
+                }
+              }
+            } catch (e) {}
+          }, 300);
+        } else {
+          alert("カメラ映像は起動しましたが、このブラウザは標準QR解析に対応していません。");
+        }
+      }).catch((err) => {
+        alert("カメラを起動できませんでした: " + err.name + " / " + err.message);
+        stopScan();
       });
     }
 
-    async function stopScan() {
-      const modal = document.getElementById('scannerModal');
-      if (html5QrCode && isScanning) {
-        try { await html5QrCode.stop(); html5QrCode.clear(); } catch (e) {}
+    function stopScan() {
+      if (scanInterval) { clearInterval(scanInterval); scanInterval = null; }
+      if (videoStream) {
+        videoStream.getTracks().forEach(track => track.stop());
+        videoStream = null;
       }
       isScanning = false;
-      modal.classList.remove('active');
+      document.getElementById('scannerModal').classList.remove('active');
     }
 
     function saveAttendanceToSheet(recordData) {
@@ -253,4 +265,3 @@
 </body>
 </html>
 
-  
