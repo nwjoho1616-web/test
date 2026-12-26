@@ -95,7 +95,8 @@
         <tbody id="historyTableBody"></tbody>
       </table>
     </div>
-    <button type="button" class="btn-close" onclick="closeHistory()">閉じる</button>
+        <button type="button" class="btn-close" onclick="stopScan(true)">キャンセル</button>
+
   </div>
 
   <script>
@@ -218,7 +219,7 @@
       });
     }
 
-    function stopScan() {
+    function stopScan(isCancel = false) {
       if (scanInterval) { clearInterval(scanInterval); scanInterval = null; }
       if (videoStream) {
         videoStream.getTracks().forEach(track => track.stop());
@@ -226,7 +227,13 @@
       }
       isScanning = false;
       document.getElementById('scannerModal').classList.remove('active');
+
+      // キャンセルボタンが押された場合は index.html へ移動
+      if (isCancel) {
+        window.location.href = 'index.html';
+      }
     }
+
 
     function saveAttendanceToSheet(recordData) {
       // TODO: Google Apps Script (GAS) 連携用
